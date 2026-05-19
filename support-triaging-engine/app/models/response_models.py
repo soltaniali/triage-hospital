@@ -7,17 +7,17 @@ from typing import List, Literal
 from pydantic import BaseModel, Field, field_validator
 
 ALLOWED_DEPARTMENTS = [
-    "Technical and Bug",
-    "Financial and Invoice",
-    "Sales and Upgrade",
-    "Complaints",
+    "فنی و باگ",
+    "مالی و فاکتور",
+    "فروش و ارتقا",
+    "شکایات",
 ]
 
 
 class TicketAnalysis(BaseModel):
     """Core triage analysis result — strictly validated."""
 
-    department: str = Field(..., description="One of the allowed department categories")
+    department: str = Field(..., description="One of the allowed Persian department categories")
     en_summary: str = Field(
         ...,
         min_length=1,

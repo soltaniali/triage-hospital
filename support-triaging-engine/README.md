@@ -89,7 +89,7 @@ curl -X POST http://localhost:8000/api/v1/triage \
 {
   "ticket_id": "T001",
   "analysis": {
-    "department": "Technical and Bug",
+    "department": "فنی و باگ",
     "en_summary": "Application crashes with NullPointerException on save.",
     "urgency_level": 4,
     "detected_bugs": ["NullPointerException"]
@@ -148,23 +148,61 @@ No LLM is used for compression — this is deterministic, fast, and free.
 
 ## 100% Structured Output Guarantee
 
-The `OutputGuard` ensures every LLM response matches the `TicketAnalysis` schema:
+Structured output is guaranteed through two complementary mechanisms:
 
-1. Call LLM with `temperature=0.0` and `response_format=json`
-2. Parse JSON from response (handles markdown code blocks)
-3. Validate with Pydantic v2
-4. On failure: attempt JSON repair (trailing commas, single quotes, missing keys)
-5. On repair failure: retry LLM call with correction instructions + validation errors
-6. Hard-fail with `StructuredOutputFailure` after `LLM_MAX_RETRIES` attempts
+### Primary: LangChain Tool Calling (Function Calling)
+The `ClassifierService` uses LangChain's `bind_tools` with strict Pydantic schemas. The LLM is forced to call structured tools via the OpenAI Function Calling protocol, which produces validated Pydantic objects directly.
+
+### Secondary: Self-Correction Retry Loop
+If tool call arguments fail Pydantic validation (wrong department, en_summary > 2 sentences, priority out of range), the `classify()` method feeds the validation errors back to the LLM as correction hints and retries. After `LLM_MAX_RETRIES` attempts, it raises `StructuredOutputFailure`.
+
+### Fallback: OutputGuard (JSON Repair)
+For raw JSON responses (legacy models), the `OutputGuard` provides:
+1. JSON extraction from responses (handles markdown code blocks)
+2. JSON repair (trailing commas, single quotes, missing keys)
+3. Pydantic v2 validation
+4. Retry with correction instructions + validation errors
+5. Hard-fail with `StructuredOutputFailure` after `LLM_MAX_RETRIES` attempts
 
 ## Semantic Cache
 
-Uses **ChromaDB** with **sentence-transformers/all-MiniLM-L6-v2** (384-dim, CPU-friendly, ~80MB):
+Uses **ChromaDB** with remote OpenAI-compatible embeddings API (`text-embedding-3-large` via Metis AI, or any compatible provider):
+- No local GPU required — embeddings are generated via a lightweight remote API call
 
 - Embed incoming ticket text
 - Query ChromaDB for nearest neighbor (cosine similarity)
 - If similarity ≥ `CACHE_SIMILARITY_THRESHOLD` → return cached result (0 tokens, ~10ms)
 - If miss → run full LLM pipeline, store result for future hits
+
+## Error Handling & Resilience
+
+The system uses a layered exception hierarchy (`app/core/exceptions.py`) to handle failures at every level.
+
+### Connection & Timeout Errors
+- **LLM Provider**: `LLMProviderError` wraps all provider failures (timeouts, connection drops, authentication errors).
+- **LangChain Retry**: `ChatOpenAI` is configured with `.with_retry(stop_after_attempt=LLM_MAX_RETRIES)`, which automatically retries transient HTTP errors before raising `LLMProviderError`.
+- **Embeddings API**: `EmbeddingError` wraps timeouts and connection failures from the embeddings API. The cache layer treats embedding errors as non-fatal — if embedding fails, the system logs a warning and continues without caching.
+
+### Parsing & Validation Errors
+- **Structured Output Guard**: The `OutputGuard` validates raw JSON against Pydantic schemas with JSON repair (trailing commas, single quotes, markdown code blocks). After `LLM_MAX_RETRIES` attempts, it raises `StructuredOutputFailure`.
+- **Self-Correction Retry Loop**: The `ClassifierService.classify()` method includes a built-in retry loop. If the LLM produces tool call arguments that fail Pydantic validation (wrong department, invalid en_summary, wrong urgency range), the validation errors are fed back to the LLM as correction hints. After `LLM_MAX_RETRIES` attempts, it raises `StructuredOutputFailure`.
+- **API Response Mapping**: The FastAPI route maps exceptions to HTTP status codes:
+  - `InvalidTicketError` → 400 Bad Request
+  - `StructuredOutputFailure` → 502 Bad Gateway
+  - `LLMProviderError` → 502 Bad Gateway
+  - `TriageEngineError` → 500 Internal Server Error
+
+### Cache Failures (Non-Fatal)
+Cache lookup and store failures are treated as non-fatal — they log a warning and the pipeline continues to classify via LLM:
+- `CacheError`: ChromaDB operation failures during search/store
+- `VectorStoreError`: Underlying vector store errors
+- `EmbeddingError`: Embedding API failures during cache operations
+
+### Safety Violations
+The `SafetyService` runs after LLM classification. When violations are detected:
+- **Low severity** (1): Pass-through with log
+- **Medium severity** (2): Output is sanitized (PII redacted, toxicity filtered)
+- **High severity** (3) or `SAFETY_STRICT_MODE=true`: Output is blocked, safe fallback is returned, and `SafetyViolationError` is raised
 
 ## Testing
 

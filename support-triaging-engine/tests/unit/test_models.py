@@ -29,27 +29,27 @@ class TestTicketAnalysis:
 
     def test_valid_analysis_technical(self):
         analysis = TicketAnalysis(
-            department="Technical and Bug",
+            department="فنی و باگ",
             en_summary="The application crashes on save.",
             urgency_level=4,
             detected_bugs=["NullPointerException"],
         )
-        assert analysis.department == "Technical and Bug"
+        assert analysis.department == "فنی و باگ"
         assert analysis.urgency_level == 4
         assert len(analysis.detected_bugs) == 1
 
     def test_valid_analysis_financial(self):
         analysis = TicketAnalysis(
-            department="Financial and Invoice",
+            department="مالی و فاکتور",
             en_summary="User was double charged for subscription.",
             urgency_level=3,
             detected_bugs=["Payment Gateway"],
         )
-        assert analysis.department == "Financial and Invoice"
+        assert analysis.department == "مالی و فاکتور"
 
     def test_valid_analysis_no_bugs(self):
         analysis = TicketAnalysis(
-            department="Sales and Upgrade",
+            department="فروش و ارتقا",
             en_summary="User wants to upgrade plan.",
             urgency_level=2,
             detected_bugs=[],
@@ -67,7 +67,7 @@ class TestTicketAnalysis:
     def test_invalid_urgency_too_low(self):
         with pytest.raises(ValidationError):
             TicketAnalysis(
-                department="Complaints",
+                department="شکایات",
                 en_summary="Test.",
                 urgency_level=0,
             )
@@ -75,7 +75,7 @@ class TestTicketAnalysis:
     def test_invalid_urgency_too_high(self):
         with pytest.raises(ValidationError):
             TicketAnalysis(
-                department="Complaints",
+                department="شکایات",
                 en_summary="Test.",
                 urgency_level=6,
             )
@@ -83,7 +83,7 @@ class TestTicketAnalysis:
     def test_empty_summary_raises(self):
         with pytest.raises(ValidationError):
             TicketAnalysis(
-                department="Technical and Bug",
+                department="فنی و باگ",
                 en_summary="",
                 urgency_level=1,
             )
@@ -91,14 +91,14 @@ class TestTicketAnalysis:
     def test_summary_too_long_raises(self):
         with pytest.raises(ValidationError):
             TicketAnalysis(
-                department="Technical and Bug",
+                department="فنی و باگ",
                 en_summary="This is a first sentence. This is a second sentence. This is a third sentence that should fail.",
                 urgency_level=1,
             )
 
     def test_detected_bugs_defaults_to_empty(self):
         analysis = TicketAnalysis(
-            department="Complaints",
+            department="شکایات",
             en_summary="Customer unhappy.",
             urgency_level=1,
         )
@@ -110,7 +110,7 @@ class TestTicketResponse:
 
     def test_cache_hit_response(self):
         analysis = TicketAnalysis(
-            department="Technical and Bug",
+            department="فنی و باگ",
             en_summary="App crashes.",
             urgency_level=4,
         )
@@ -129,7 +129,7 @@ class TestTicketResponse:
 
     def test_cache_miss_response(self):
         analysis = TicketAnalysis(
-            department="Financial and Invoice",
+            department="مالی و فاکتور",
             en_summary="Double charge issue.",
             urgency_level=3,
         )

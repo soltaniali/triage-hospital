@@ -64,8 +64,9 @@ class _MockLCELChain:
 
         if "nullpointer" in user_msg or "crash" in user_msg or "save" in user_msg:
             classify_args = {
-                "category": "Technical and Bug",
+                "category": "فنی و باگ",
                 "subcategory": "Application crashes with NullPointerException on save",
+                "en_summary": "Application crashes with NullPointerException when clicking Save button. This started after the latest update.",
                 "priority": 4, "confidence": 0.95,
             }
             entity_args = {"order_id": None, "amount": None, "customer_id": None,
@@ -76,8 +77,9 @@ class _MockLCELChain:
             }
         elif "complaint" in user_msg or "terrible" in user_msg or "unacceptable" in user_msg:
             classify_args = {
-                "category": "Complaints",
+                "category": "شکایات",
                 "subcategory": "Customer service complaint about response time",
+                "en_summary": "Customer complains about poor service and long wait times. No response received for over two weeks.",
                 "priority": 3, "confidence": 0.90,
             }
             entity_args = {"order_id": None, "amount": None, "customer_id": None,
@@ -88,8 +90,9 @@ class _MockLCELChain:
             }
         elif "charged" in user_msg or "invoice" in user_msg or "refund" in user_msg:
             classify_args = {
-                "category": "Financial and Invoice",
+                "category": "مالی و فاکتور",
                 "subcategory": "Double charge on subscription invoice",
+                "en_summary": "Customer was charged twice for the same subscription. Invoice numbers INV-2026-1100 and INV-2026-1101 both show the same amount.",
                 "priority": 3, "confidence": 0.92,
             }
             entity_args = {"order_id": "INV-2026-1100", "amount": None, "customer_id": None,
@@ -100,8 +103,9 @@ class _MockLCELChain:
             }
         elif "upgrade" in user_msg or "pricing" in user_msg or "enterprise" in user_msg:
             classify_args = {
-                "category": "Sales and Upgrade",
+                "category": "فروش و ارتقا",
                 "subcategory": "Plan upgrade inquiry from Basic to Enterprise",
+                "en_summary": "Customer wants to upgrade from Basic to Enterprise plan. Requesting pricing and feature details.",
                 "priority": 2, "confidence": 0.88,
             }
             entity_args = {"order_id": None, "amount": None, "customer_id": None,
@@ -112,8 +116,9 @@ class _MockLCELChain:
             }
         else:
             classify_args = {
-                "category": "Technical and Bug",
+                "category": "فنی و باگ",
                 "subcategory": "General technical inquiry",
+                "en_summary": "General technical inquiry received. No specific bug or error reported.",
                 "priority": 2, "confidence": 0.70,
             }
             entity_args = {"order_id": None, "amount": None, "customer_id": None,
@@ -187,7 +192,7 @@ class TestTriagePipelineIntegration:
         resp = await triage_service.triage("T001", BUG_TICKET)
         assert resp.ticket_id == "T001"
         assert resp.cached is False
-        assert resp.analysis.department == "Technical and Bug"
+        assert resp.analysis.department == "فنی و باگ"
         assert resp.analysis.urgency_level >= 3
         assert len(resp.analysis.detected_bugs) > 0
         assert resp.provider_used == settings.LLM_MODEL
@@ -196,19 +201,19 @@ class TestTriagePipelineIntegration:
     @pytest.mark.asyncio
     async def test_triage_invoice_ticket(self, triage_service):
         resp = await triage_service.triage("T002", INVOICE_TICKET)
-        assert resp.analysis.department == "Financial and Invoice"
+        assert resp.analysis.department == "مالی و فاکتور"
         assert resp.analysis.urgency_level >= 2
 
     @pytest.mark.asyncio
     async def test_triage_sales_ticket(self, triage_service):
         resp = await triage_service.triage("T003", SALES_TICKET)
-        assert resp.analysis.department == "Sales and Upgrade"
+        assert resp.analysis.department == "فروش و ارتقا"
         assert resp.analysis.urgency_level <= 3
 
     @pytest.mark.asyncio
     async def test_triage_complaint_ticket(self, triage_service):
         resp = await triage_service.triage("T004", COMPLAINT_TICKET)
-        assert resp.analysis.department == "Complaints"
+        assert resp.analysis.department == "شکایات"
         assert resp.analysis.urgency_level >= 2
 
     @pytest.mark.asyncio

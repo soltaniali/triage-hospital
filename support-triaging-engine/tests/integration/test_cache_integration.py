@@ -37,7 +37,7 @@ class TestSemanticCacheIntegration:
     @pytest.mark.asyncio
     async def test_cache_store_and_retrieve(self, cache):
         analysis = TicketAnalysis(
-            department="Technical and Bug",
+            department="فنی و باگ",
             en_summary="App crashes on save.",
             urgency_level=4,
             detected_bugs=["NullPointerException"],
@@ -49,13 +49,13 @@ class TestSemanticCacheIntegration:
         result = await cache.get_cached_analysis("App crashes when clicking save button")
         assert result is not None
         cached_analysis, score = result
-        assert cached_analysis.department == "Technical and Bug"
+        assert cached_analysis.department == "فنی و باگ"
         assert score > 0.95  # Nearly identical
 
     @pytest.mark.asyncio
     async def test_cache_hit_for_similar_tickets(self, cache):
         analysis = TicketAnalysis(
-            department="Technical and Bug",
+            department="فنی و باگ",
             en_summary="Application throws null pointer on save.",
             urgency_level=4,
             detected_bugs=["NullPointerException"],
@@ -72,7 +72,7 @@ class TestSemanticCacheIntegration:
     @pytest.mark.asyncio
     async def test_cache_miss_for_dissimilar_tickets(self, cache):
         analysis = TicketAnalysis(
-            department="Technical and Bug",
+            department="فنی و باگ",
             en_summary="App crashes.",
             urgency_level=3,
         )
@@ -87,7 +87,7 @@ class TestSemanticCacheIntegration:
     async def test_cache_count(self, cache):
         assert await cache.count() == 0
 
-        analysis = TicketAnalysis(department="Complaints", en_summary="Bad service.", urgency_level=2)
+        analysis = TicketAnalysis(department="شکایات", en_summary="Bad service.", urgency_level=2)
 
         await cache.store_analysis("C1", "Customer is unhappy", analysis)
         assert await cache.count() == 1
@@ -97,7 +97,7 @@ class TestSemanticCacheIntegration:
 
     @pytest.mark.asyncio
     async def test_cache_clear(self, cache):
-        analysis = TicketAnalysis(department="Complaints", en_summary="Issue.", urgency_level=1)
+        analysis = TicketAnalysis(department="شکایات", en_summary="Issue.", urgency_level=1)
 
         await cache.store_analysis("X1", "Some issue", analysis)
         assert await cache.count() == 1

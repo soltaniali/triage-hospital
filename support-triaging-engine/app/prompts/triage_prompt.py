@@ -10,14 +10,14 @@ Rules:
 - If no bugs are found, use an empty list: []
 
 Allowed departments (choose exactly one):
-- "Technical and Bug"
-- "Financial and Invoice"
-- "Sales and Upgrade"
-- "Complaints"
+- "فنی و باگ"
+- "مالی و فاکتور"
+- "فروش و ارتقا"
+- "شکایات"
 
 Return JSON exactly in this schema:
 {
-  "department": "Technical and Bug",
+  "department": "فنی و باگ",
   "en_summary": "Brief two-sentence summary in English.",
   "urgency_level": 3,
   "detected_bugs": []

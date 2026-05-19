@@ -22,13 +22,19 @@ class ClassifyTicketTool(BaseModel):
     category: str = Field(
         ...,
         description="Primary category of the ticket. Must be one of: "
-        "'Technical and Bug', 'Financial and Invoice', 'Sales and Upgrade', 'Complaints'",
+        "'فنی و باگ', 'مالی و فاکتور', 'فروش و ارتقا', 'شکایات'",
     )
     subcategory: str = Field(
         ...,
         min_length=1,
         max_length=200,
         description="Specific subcategory within the primary category (English)",
+    )
+    en_summary: str = Field(
+        ...,
+        min_length=1,
+        max_length=500,
+        description="Summary of the ticket in English, maximum 2 sentences",
     )
     priority: int = Field(
         ...,
@@ -65,16 +71,20 @@ class ClassifyTicketTool(BaseModel):
                         "category": {
                             "type": "string",
                             "enum": [
-                                "Technical and Bug",
-                                "Financial and Invoice",
-                                "Sales and Upgrade",
-                                "Complaints",
+                                "فنی و باگ",
+                                "مالی و فاکتور",
+                                "فروش و ارتقا",
+                                "شکایات",
                             ],
                             "description": "Primary category of the ticket",
                         },
                         "subcategory": {
                             "type": "string",
                             "description": "Specific subcategory in English",
+                        },
+                        "en_summary": {
+                            "type": "string",
+                            "description": "Summary of the ticket in English, maximum 2 sentences",
                         },
                         "priority": {
                             "type": "integer",
@@ -89,7 +99,7 @@ class ClassifyTicketTool(BaseModel):
                             "description": "Confidence score 0.0-1.0",
                         },
                     },
-                    "required": ["category", "subcategory", "priority", "confidence"],
+                    "required": ["category", "subcategory", "en_summary", "priority", "confidence"],
                 },
             },
         }

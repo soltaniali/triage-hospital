@@ -133,7 +133,7 @@ async def _classify(state: TriageState) -> dict:
 
     analysis = TicketAnalysis(
         department=classification.category,
-        en_summary=classification.subcategory,
+        en_summary=classification.en_summary,
         urgency_level=classification.priority,
         detected_bugs=entities.detected_bugs,
     )
