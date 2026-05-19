@@ -280,30 +280,39 @@ support-triaging-engine/
 │   │   ├── __init__.py
 │   │   ├── request_models.py     # Pydantic request schemas
 │   │   └── response_models.py    # Pydantic response schemas
-│   ├── providers/
+│   ├── graph/
 │   │   ├── __init__.py
-│   │   ├── base.py               # Abstract LLM provider
-│   │   └── openai_compatible.py  # OpenAI-compatible impl
+│   │   ├── state.py               # LangGraph TypedDict state
+│   │   └── triage_graph.py        # LangGraph node definitions
+│   ├── providers/
+│   │   └── __init__.py
 │   ├── prompts/
 │   │   ├── __init__.py
-│   │   └── triage_prompt.py      # LLM prompt template
+│   │   └── triage_prompt.py       # LLM prompt template
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   └── llm_tools.py           # Pydantic tool schemas for function calling
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── cache_service.py      # Semantic cache (ChromaDB)
-│   │   ├── context_optimizer.py  # Token reduction
-│   │   ├── embedding_service.py  # Sentence transformer embeddings
-│   │   ├── output_guard.py       # Strict schema enforcement
-│   │   └── triage_service.py     # Pipeline orchestrator
-│   └── main.py                   # FastAPI app entry point
+│   │   ├── cache_service.py       # Hierarchical L1+L2 semantic cache
+│   │   ├── classifier_service.py  # LLM tool-calling classifier w/ self-correction
+│   │   ├── context_optimizer.py   # 4-layer deterministic text compression
+│   │   ├── embedding_service.py   # Remote OpenAI-compatible embeddings
+│   │   ├── enhanced_context_optimizer.py  # 7-layer advanced compression
+│   │   ├── output_guard.py        # JSON repair + schema enforcement
+│   │   ├── safety_service.py      # Output safety guardrails
+│   │   └── triage_service.py      # LangGraph pipeline orchestrator
+│   └── main.py                    # FastAPI app entry point
 ├── tests/
 │   ├── fixtures/
 │   │   ├── __init__.py
-│   │   └── tickets.py            # Sample ticket texts
+│   │   └── tickets.py             # Sample ticket texts
 │   ├── unit/
 │   │   ├── __init__.py
 │   │   ├── test_context_optimizer.py
 │   │   ├── test_models.py
-│   │   └── test_output_guard.py
+│   │   ├── test_output_guard.py
+│   │   └── test_performance.py
 │   └── integration/
 │       ├── __init__.py
 │       ├── test_cache_integration.py
@@ -319,11 +328,12 @@ support-triaging-engine/
 
 ## Design Decisions
 
-- **No LangChain dependency**: Core orchestration uses native Python for full control over strictness and fewer abstraction layers
-- **CPU-friendly embeddings**: `all-MiniLM-L6-v2` produces 384-dim embeddings with minimal CPU/RAM requirements
-- **Deterministic preprocessing**: Context optimization is rule-based, not LLM-based — faster, cheaper, and predictable
-- **Provider abstraction**: Single `BaseLLMProvider` interface with OpenAI-compatible adapter works with Ollama, Groq, OpenRouter, and any OpenAI-compatible API
-- **Non-fatal cache errors**: Cache failures fall through to LLM — the pipeline never fails because of storage issues
+- **LangGraph Orchestration**: Uses LangGraph `StateGraph` for the triage pipeline with conditional edges for cache routing and LangChain LCEL `bind_tools` for structured tool calling.
+- **Remote Embeddings**: Uses a remote OpenAI-compatible embeddings API (`text-embedding-3-large`) — no local GPU or model download needed.
+- **Deterministic Preprocessing**: Context optimization is rule-based, not LLM-based — faster, cheaper, and predictable. Two optimizers work in tandem: 4-layer `ContextOptimizer` + 7-layer `EnhancedContextOptimizer` with Persian-specific patterns.
+- **Provider Abstraction**: OpenAI-compatible `ChatOpenAI` works with Ollama, Groq, OpenRouter, Gemini, and any OpenAI-compatible API.
+- **Non-fatal Cache Errors**: Cache failures fall through to LLM — the pipeline never fails because of storage issues.
+- **Self-Correcting Classifier**: The classifier retries with validation feedback when the LLM hallucinates outside the Pydantic schema, ensuring 100% structured output.
 
 ## License
 

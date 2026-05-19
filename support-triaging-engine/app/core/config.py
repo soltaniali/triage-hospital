@@ -15,9 +15,9 @@ class Settings:
 
     # --- LLM ---
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "ollama")
-    LLM_MODEL: str = os.getenv("LLM_MODEL", "llama3.2")
-    LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
-    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "ollama")
+    LLM_MODEL: str = os.getenv("LLM_MODEL", "gpt-5.1")
+    LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "https://api.metisai.ir/openai/v1")
+    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "tpsg-Cm199Zvp50vuhWxP4q4SAwoUFRK2QwU")
     LLM_TIMEOUT_SECONDS: int = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
     LLM_MAX_RETRIES: int = int(os.getenv("LLM_MAX_RETRIES", "3"))
 

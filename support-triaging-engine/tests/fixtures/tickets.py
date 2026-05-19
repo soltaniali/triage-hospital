@@ -50,6 +50,13 @@ SALES_TICKET = "I'd like to upgrade my plan from Basic to Enterprise. Can you te
 # Complaint ticket
 COMPLAINT_TICKET = "Your customer service is terrible. I've been waiting for a response for over two weeks and nobody has gotten back to me about my refund request. This is completely unacceptable."
 
+# Persian tickets (language coverage)
+PERSIAN_BUG_TICKET = "اپلیکیشن هنگام کلیک روی دکمه ذخیره کرش می کند و خطای NullPointerException می دهد. بعد از آپدیت نسخه ۲.۴.۱ شروع شد."
+PERSIAN_INVOICE_TICKET = "دو بار از حسابم پول کم شده. فاکتور شماره ۱۲۳۴۵ و ۱۲۳۴۶ هر دو یک مبلغ دارند. لطفا یک مورد را برگشت بزنید."
+PERSIAN_SALES_TICKET = "می خواهم پلنم را از Basic به Enterprise ارتقا بدهم. لطفا قیمت و امکانات را ارسال کنید."
+PERSIAN_COMPLAINT_TICKET = "از پشتیبانی ناراضی هستم. بیش از دو هفته است پاسخی نگرفته ام و درخواست ریفاند هنوز بررسی نشده."
+PERSIAN_MIXED_TICKET = "سلام، payment failed با کد ERR-500. لطفا بررسی کنید."
+
 # Duplicate-like tickets for cache testing
 DUPLICATE_BUG = "App crashes with NullPointerException when pressing Save button in settings after v2.4.1 update."
 SIMILAR_BUG = "The application throws NullPointerException when I click save on settings page. Started after recent update."

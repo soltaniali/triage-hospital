@@ -66,6 +66,11 @@ class TestContextOptimizer:
         result = self.optimizer.optimize(NOISY_TICKET)
         assert "GT-500" in result or "gateway timeout" in result.lower()
 
+    def test_preserves_persian_digits(self):
+        text = "مشکل پرداخت دارم. شماره فاکتور ۱۲۳۴۵ است و پرداخت ناموفق شد."
+        result = self.optimizer.optimize(text)
+        assert "۱۲۳۴۵" in result
+
     def test_truncates_long_text(self):
         optimizer = ContextOptimizer(max_chars=100)
         long_text = "word " * 200
