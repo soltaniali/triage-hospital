@@ -1,0 +1,292 @@
+# Support Triaging Engine
+
+Production-grade microservice for automated support ticket triage with semantic caching, strict Pydantic output validation, and multi-provider LLM support.
+
+## Architecture
+
+```
+┌─────────────┐     ┌──────────────┐     ┌────────────────┐
+│  FastAPI     │────▶│ Context      │────▶│ Semantic Cache │
+│  POST/triage │     │ Optimizer    │     │ (ChromaDB)     │
+└─────────────┘     └──────────────┘     └───────┬────────┘
+                                                  │
+                                          ┌───────▼────────┐
+                                          │  Cache Hit?     │
+                                          │  Yes → Return   │
+                                          │  No  → LLM      │
+                                          └───────┬────────┘
+                                                  │
+┌─────────────┐     ┌──────────────┐     ┌───────▼────────┐
+│  Response   │◀────│ Output Guard │◀────│  LLM Provider  │
+│  JSON       │     │ (retry+repair)│    │  (Ollama/OpenAI)│
+└─────────────┘     └──────────────┘     └────────────────┘
+```
+
+## Quick Start
+
+### Prerequisites
+- Python 3.11+
+- [Ollama](https://ollama.com) (for local LLM) or an API key for a cloud provider
+
+### Installation
+
+```bash
+# Clone and enter project
+cd support-triaging-engine
+
+# Create virtual environment
+python -m venv venv
+# Windows:
+venv\Scripts\activate
+# Linux/macOS:
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Copy and configure environment
+cp .env.example .env
+# Edit .env with your LLM provider settings
+```
+
+### Running
+
+```bash
+# Start the server
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+# Or with Docker
+docker compose up --build
+```
+
+Open http://localhost:8000/docs for the interactive API documentation.
+
+### Quick Test
+
+```bash
+curl -X POST http://localhost:8000/api/v1/triage \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ticket_id": "T001",
+    "text": "The application crashes with NullPointerException when I click the Save button. Started after v2.4.1 update."
+  }'
+```
+
+## API
+
+### POST `/api/v1/triage`
+
+**Request:**
+```json
+{
+  "ticket_id": "T001",
+  "text": "Full support conversation text..."
+}
+```
+
+**Response:**
+```json
+{
+  "ticket_id": "T001",
+  "analysis": {
+    "department": "Technical and Bug",
+    "en_summary": "Application crashes with NullPointerException on save.",
+    "urgency_level": 4,
+    "detected_bugs": ["NullPointerException"]
+  },
+  "cached": false,
+  "similarity_score": null,
+  "provider_used": "llama3.2",
+  "input_chars": 1250,
+  "optimized_chars": 320,
+  "processing_time_ms": 487,
+  "tokens_used": 145
+}
+```
+
+### GET `/api/v1/health`
+
+Health check endpoint.
+
+## Configuration
+
+All settings via environment variables (see `.env.example`):
+
+| Variable | Default | Description |
+|---|---|---|
+| `LLM_PROVIDER` | `ollama` | Provider: ollama, openrouter, gemini, groq |
+| `LLM_MODEL` | `llama3.2` | Model name |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` | API base URL |
+| `LLM_API_KEY` | `ollama` | API key |
+| `LLM_TIMEOUT_SECONDS` | `60` | Request timeout |
+| `LLM_MAX_RETRIES` | `3` | Max output validation retries |
+| `CACHE_SIMILARITY_THRESHOLD` | `0.90` | Cosine similarity threshold |
+| `EMBEDDING_MODEL` | `text-embedding-3-large` | Embedding model name |
+| `EMBEDDING_BASE_URL` | `https://api.metisai.ir/openai/v1` | Embeddings API URL |
+| `EMBEDDING_API_KEY` | (required) | Embeddings API key |
+| `CONTEXT_MAX_CHARS` | `3000` | Max chars after optimization |
+
+## Supported LLM Providers
+
+Any OpenAI-compatible API works — tested with:
+- **Ollama** (local): `LLM_BASE_URL=http://localhost:11434/v1`
+- **Groq**: `LLM_BASE_URL=https://api.groq.com/openai/v1`
+- **OpenRouter**: `LLM_BASE_URL=https://openrouter.ai/api/v1`
+- **Gemini** (via OpenRouter or direct)
+- **OpenAI**: `LLM_BASE_URL=https://api.openai.com/v1`
+
+## Context Optimization
+
+The `ContextOptimizer` applies 4 deterministic layers:
+
+1. **Cleanup**: Strip HTML, email thread markers (`>`, `From:`, `Sent:`), greetings, signatures
+2. **Preserve**: Protect order IDs, invoice numbers, URLs, error codes, stack traces
+3. **Keyword ranking**: Prioritize lines with critical signal words (error, fail, crash, refund, etc.)
+4. **Safe truncation**: Cap at `CONTEXT_MAX_CHARS`, breaking at paragraph/sentence boundaries
+
+No LLM is used for compression — this is deterministic, fast, and free.
+
+## 100% Structured Output Guarantee
+
+The `OutputGuard` ensures every LLM response matches the `TicketAnalysis` schema:
+
+1. Call LLM with `temperature=0.0` and `response_format=json`
+2. Parse JSON from response (handles markdown code blocks)
+3. Validate with Pydantic v2
+4. On failure: attempt JSON repair (trailing commas, single quotes, missing keys)
+5. On repair failure: retry LLM call with correction instructions + validation errors
+6. Hard-fail with `StructuredOutputFailure` after `LLM_MAX_RETRIES` attempts
+
+## Semantic Cache
+
+Uses **ChromaDB** with **sentence-transformers/all-MiniLM-L6-v2** (384-dim, CPU-friendly, ~80MB):
+
+- Embed incoming ticket text
+- Query ChromaDB for nearest neighbor (cosine similarity)
+- If similarity ≥ `CACHE_SIMILARITY_THRESHOLD` → return cached result (0 tokens, ~10ms)
+- If miss → run full LLM pipeline, store result for future hits
+
+## Testing
+
+```bash
+# Run all tests
+pytest
+
+# Unit tests only (no external deps)
+pytest tests/unit/ -m unit
+
+# Integration tests
+pytest tests/integration/ -m integration
+
+# With coverage
+pytest --cov=app --cov-report=term-missing
+```
+
+## vLLM Configuration (Hypothetical GPU Deployment)
+
+If deploying with [vLLM](https://github.com/vllm-project/vllm) for high-throughput production:
+
+### Recommended Settings
+
+| Parameter | Value | Rationale |
+|---|---|---|
+| `tensor_parallel_size` | Number of GPUs (1/2/4) | Match available GPUs for sharding |
+| `max_model_len` | 2048–4096 | Triage queries are short; lower = less VRAM |
+| `gpu_memory_utilization` | 0.90–0.95 | Maximize KV cache capacity |
+| `max_num_batched_tokens` | 2048–8192 | Short prompts don't need large batches |
+| `max_num_seqs` | 32–128 | Concurrent request limit |
+| `dtype` | `float16` or `bfloat16` | Use `float16` for fastest inference on supported GPUs |
+| `quantization` | `awq` or `gptq` (optional) | 4-bit quantization for larger models on limited VRAM |
+| `enable_prefix_caching` | `true` | Shared prompt prefixes reduce compute |
+
+### Example vLLM launch command
+
+```bash
+python -m vllm.entrypoints.openai.api_server \
+    --model meta-llama/Llama-3.1-8B-Instruct \
+    --tensor-parallel-size 2 \
+    --max-model-len 4096 \
+    --gpu-memory-utilization 0.92 \
+    --max-num-batched-tokens 4096 \
+    --max-num-seqs 64 \
+    --dtype float16 \
+    --enable-prefix-caching \
+    --port 8001
+```
+
+Then point the triage engine at it:
+```bash
+LLM_BASE_URL=http://localhost:8001/v1
+LLM_MODEL=meta-llama/Llama-3.1-8B-Instruct
+```
+
+### Continuous Batching
+
+vLLM's continuous batching dynamically packs incoming requests into GPU batches, significantly reducing latency under concurrent load. The `max_num_seqs` parameter controls the maximum concurrent sequences, and `max_num_batched_tokens` limits total tokens per batch iteration.
+
+## Project Structure
+
+```
+support-triaging-engine/
+├── app/
+│   ├── api/
+│   │   ├── __init__.py
+│   │   ├── dependencies.py      # DI wiring
+│   │   └── routes.py             # FastAPI endpoints
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── config.py             # Env-based settings
+│   │   ├── exceptions.py         # Exception hierarchy
+│   │   └── logging.py            # Logging setup
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── request_models.py     # Pydantic request schemas
+│   │   └── response_models.py    # Pydantic response schemas
+│   ├── providers/
+│   │   ├── __init__.py
+│   │   ├── base.py               # Abstract LLM provider
+│   │   └── openai_compatible.py  # OpenAI-compatible impl
+│   ├── prompts/
+│   │   ├── __init__.py
+│   │   └── triage_prompt.py      # LLM prompt template
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── cache_service.py      # Semantic cache (ChromaDB)
+│   │   ├── context_optimizer.py  # Token reduction
+│   │   ├── embedding_service.py  # Sentence transformer embeddings
+│   │   ├── output_guard.py       # Strict schema enforcement
+│   │   └── triage_service.py     # Pipeline orchestrator
+│   └── main.py                   # FastAPI app entry point
+├── tests/
+│   ├── fixtures/
+│   │   ├── __init__.py
+│   │   └── tickets.py            # Sample ticket texts
+│   ├── unit/
+│   │   ├── __init__.py
+│   │   ├── test_context_optimizer.py
+│   │   ├── test_models.py
+│   │   └── test_output_guard.py
+│   └── integration/
+│       ├── __init__.py
+│       ├── test_cache_integration.py
+│       └── test_triage_pipeline.py
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── requirements.txt
+├── Dockerfile
+├── docker-compose.yml
+└── README.md
+```
+
+## Design Decisions
+
+- **No LangChain dependency**: Core orchestration uses native Python for full control over strictness and fewer abstraction layers
+- **CPU-friendly embeddings**: `all-MiniLM-L6-v2` produces 384-dim embeddings with minimal CPU/RAM requirements
+- **Deterministic preprocessing**: Context optimization is rule-based, not LLM-based — faster, cheaper, and predictable
+- **Provider abstraction**: Single `BaseLLMProvider` interface with OpenAI-compatible adapter works with Ollama, Groq, OpenRouter, and any OpenAI-compatible API
+- **Non-fatal cache errors**: Cache failures fall through to LLM — the pipeline never fails because of storage issues
+
+## License
+
+MIT
