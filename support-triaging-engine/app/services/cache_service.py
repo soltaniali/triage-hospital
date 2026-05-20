@@ -245,7 +245,7 @@ class HierarchicalCache:
         try:
             collection = self._ensure_l2_initialized(cluster_id)
             payload = json.dumps(metadata)
-            collection.add(
+            collection.upsert(
                 ids=[text_hash],
                 embeddings=[embedding_vector],
                 metadatas=[{"payload": payload, "timestamp": datetime.now(timezone.utc).isoformat(), "cluster_id": cluster_id}],
@@ -349,9 +349,8 @@ class SemanticCache:
         """Check hierarchical cache for similar ticket."""
         from app.models.response_models import TicketAnalysis
         cluster = cluster_id or self.DEFAULT_CLUSTER
-        embedding = await self._embedding_service.embed(ticket_text)
         result = await self._hierarchical.get_from_cache(
-            cluster_id=cluster, embedding_vector=embedding, text_hint=ticket_text,
+            cluster_id=cluster, embedding_vector=None, text_hint=ticket_text,
         )
         if result is None:
             return None

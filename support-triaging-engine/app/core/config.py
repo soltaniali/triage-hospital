@@ -17,7 +17,7 @@ class Settings:
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "ollama")
     LLM_MODEL: str = os.getenv("LLM_MODEL", "gpt-5.1")
     LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "https://api.metisai.ir/openai/v1")
-    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "tpsg-Cm199Zvp50vuhWxP4q4SAwoUFRK2QwU")
+    LLM_API_KEY: str = os.getenv("LLM_API_KEY", "")
     LLM_TIMEOUT_SECONDS: int = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
     LLM_MAX_RETRIES: int = int(os.getenv("LLM_MAX_RETRIES", "3"))
 
@@ -35,9 +35,7 @@ class Settings:
     EMBEDDING_BASE_URL: str = os.getenv(
         "EMBEDDING_BASE_URL", "https://api.metisai.ir/openai/v1"
     )
-    EMBEDDING_API_KEY: str = os.getenv(
-        "EMBEDDING_API_KEY", "tpsg-Cm199Zvp50vuhWxP4q4SAwoUFRK2QwU"
-    )
+    EMBEDDING_API_KEY: str = os.getenv("EMBEDDING_API_KEY", "")
     EMBEDDING_TIMEOUT_SECONDS: int = int(os.getenv("EMBEDDING_TIMEOUT_SECONDS", "30"))
 
     # --- Context Optimization ---
@@ -52,6 +50,11 @@ class Settings:
         "SAFETY_FALLBACK_RESPONSE",
         "Your request has been received and will be reviewed by our team.",
     )
+
+    # --- Output Guarantees ---
+    OUTPUT_GUARANTEE_STRICT: bool = os.getenv("OUTPUT_GUARANTEE_STRICT", "true").lower() == "true"
+    NO_HALLUCINATION_GUARD: bool = os.getenv("NO_HALLUCINATION_GUARD", "true").lower() == "true"
+    FALLBACK_ON_ERROR: bool = os.getenv("FALLBACK_ON_ERROR", "true").lower() == "true"
 
     # --- Server ---
     HOST: str = os.getenv("HOST", "0.0.0.0")

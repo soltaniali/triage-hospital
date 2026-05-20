@@ -39,6 +39,8 @@ class EmbeddingService:
         """Generate embedding vector for input text via remote API."""
         if not text or not text.strip():
             raise EmbeddingError("Cannot embed empty text")
+        if not self._api_key:
+            raise EmbeddingError("EMBEDDING_API_KEY is required; set it in the environment")
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:
@@ -91,6 +93,8 @@ class EmbeddingService:
         """Generate embeddings for multiple texts via remote API."""
         if not texts:
             return []
+        if not self._api_key:
+            raise EmbeddingError("EMBEDDING_API_KEY is required; set it in the environment")
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:

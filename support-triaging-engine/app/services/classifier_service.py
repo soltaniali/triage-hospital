@@ -16,6 +16,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from app.core.config import get_settings
 from app.core.exceptions import (
     LLMProviderError,
+    LLMAuthenticationError,
     StructuredOutputFailure,
 )
 from app.core.logging import get_logger
@@ -61,6 +62,8 @@ class ClassifierService:
     """
 
     def __init__(self):
+        if not settings.LLM_API_KEY:
+            raise LLMAuthenticationError("LLM_API_KEY is required; set it in the environment")
         self.llm = ChatOpenAI(
             model=settings.LLM_MODEL,
             api_key=settings.LLM_API_KEY,

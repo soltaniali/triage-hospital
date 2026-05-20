@@ -177,6 +177,27 @@ async def _safety_check(state: TriageState) -> dict:
     violations_list = [v.violation_type for v in safety_report.violations]
 
     if not safety_report.safe:
+        corrected_text = safety_report.corrected_output
+        if safety_report.recommended_action == "regenerate":
+            corrected_text = settings.SAFETY_FALLBACK_RESPONSE
+
+        requires_escalation = gen_response.requires_escalation
+        if safety_report.recommended_action == "escalate":
+            requires_escalation = True
+
+        try:
+            gen_response = GenerateResponseTool(
+                response_text=corrected_text,
+                tone=gen_response.tone,
+                requires_escalation=requires_escalation,
+            )
+        except Exception:
+            gen_response = GenerateResponseTool(
+                response_text=settings.SAFETY_FALLBACK_RESPONSE,
+                tone="professional",
+                requires_escalation=True,
+            )
+
         logger.warning(
             "Safety violation in response: action=%s types=%s",
             safety_report.recommended_action,
@@ -188,6 +209,7 @@ async def _safety_check(state: TriageState) -> dict:
     return {
         "safety_safe": safety_report.safe,
         "safety_violations": violations_list,
+        "response": gen_response,
     }
 
 

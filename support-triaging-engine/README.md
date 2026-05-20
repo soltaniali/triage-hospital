@@ -2,25 +2,79 @@
 
 Production-grade microservice for automated support ticket triage with semantic caching, strict Pydantic output validation, and multi-provider LLM support.
 
+When `OUTPUT_GUARANTEE_STRICT=true`, the API never returns invalid structured output:
+it retries, repairs, and falls back to deterministic responses on failure.
+
 ## Architecture
 
+```mermaid
+flowchart LR
+  Client((Client)) --> API[FastAPI<br/>/api/v1/triage]
+
+  subgraph Preprocess[Preprocessing]
+    Prep[Context optimization]
+    Cache{{Hierarchical semantic cache}}
+  end
+
+  subgraph Generate[LLM Path]
+    LLM[LLM classification]
+    Guard[Output guard<br/>repair + validate]
+    Safety[Safety checks]
+  end
+
+  subgraph Store[Persistence]
+    Persist[Persist result in cache]
+    Return[Return TicketResponse]
+  end
+
+  API --> Prep
+  Prep --> Cache
+  Cache -->|Hit| Return
+  Cache -->|Miss| LLM
+  LLM --> Guard --> Safety --> Persist --> Return
+
+  classDef cache fill:#edf7ff,stroke:#2563eb,stroke-width:2px;
+  classDef llm fill:#fff7ed,stroke:#ea580c,stroke-width:2px;
+  classDef output fill:#ecfdf5,stroke:#16a34a,stroke-width:2px;
+
+  class Cache cache;
+  class LLM,Guard,Safety llm;
+  class Return,Persist output;
 ```
-┌─────────────┐     ┌──────────────┐     ┌────────────────┐
-│  FastAPI     │────▶│ Context      │────▶│ Semantic Cache │
-│  POST/triage │     │ Optimizer    │     │ (ChromaDB)     │
-└─────────────┘     └──────────────┘     └───────┬────────┘
-                                                  │
-                                          ┌───────▼────────┐
-                                          │  Cache Hit?     │
-                                          │  Yes → Return   │
-                                          │  No  → LLM      │
-                                          └───────┬────────┘
-                                                  │
-┌─────────────┐     ┌──────────────┐     ┌───────▼────────┐
-│  Response   │◀────│ Output Guard │◀────│  LLM Provider  │
-│  JSON       │     │ (retry+repair)│    │  (Ollama/OpenAI)│
-└─────────────┘     └──────────────┘     └────────────────┘
+
+**Hierarchical Semantic Cache** is one of the core design choices in this service.
+It is not just a performance optimization; it is what makes the pipeline stable,
+cheap, and predictable under repeated support traffic.
+
+- **L1 exact-match cache** returns identical tickets immediately with almost no overhead.
+- **L2 semantic cache** catches near-duplicate tickets, which is common in support queues.
+- **Why this matters**: support teams see the same issue phrased many ways, so a hierarchical cache reduces token usage, lowers latency, and keeps classifications consistent across similar tickets.
+
+```mermaid
+flowchart LR
+  Input((Incoming ticket)) --> L1[L1 exact-match cache]
+  L1 -->|Hit| Done[Immediate return]
+  L1 -->|Miss| L2[L2 semantic cache]
+  L2 -->|Hit| Done
+  L2 -->|Miss| Optimized[Optimized ticket text]
+  Optimized --> LLM[LLM + structured output]
+  LLM --> Safety[Safety + no-hallucination guard]
+  Safety --> Write[Write back to L1 and L2]
+  Write --> Done
+
+  classDef layer fill:#f8fafc,stroke:#334155,stroke-width:1.5px;
+  classDef cache fill:#eff6ff,stroke:#3b82f6,stroke-width:2px;
+  classDef action fill:#fefce8,stroke:#ca8a04,stroke-width:2px;
+  classDef done fill:#ecfdf5,stroke:#16a34a,stroke-width:2px;
+
+  class L1,L2 cache;
+  class Optimized,LLM,Safety,Write action;
+  class Done done;
 ```
+
+The internal flow is deliberately layered so the service spends LLM tokens only
+when the ticket is genuinely new. That is the main reason the hierarchical cache
+exists: it makes the system cheaper, faster, and more consistent at support scale.
 
 ## Quick Start
 
@@ -47,6 +101,8 @@ pip install -r requirements.txt
 # Copy and configure environment
 cp .env.example .env
 # Edit .env with your LLM provider settings
+# - LLM_API_KEY is required (for local Ollama, set any non-empty value like "ollama")
+# - EMBEDDING_API_KEY is required for cache/embedding features
 ```
 
 ### Running
@@ -58,6 +114,13 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 # Or with Docker
 docker compose up --build
 ```
+
+Docker reads environment values from `.env`. Make sure `LLM_API_KEY` and
+`EMBEDDING_API_KEY` are set before starting the container.
+
+Docker healthchecks use `curl` inside the container; it is included in the image.
+
+For local Ollama, set `LLM_API_KEY` to any non-empty value (for example `ollama`).
 
 Open http://localhost:8000/docs for the interactive API documentation.
 
@@ -117,14 +180,31 @@ All settings via environment variables (see `.env.example`):
 | `LLM_PROVIDER` | `ollama` | Provider: ollama, openrouter, gemini, groq |
 | `LLM_MODEL` | `llama3.2` | Model name |
 | `LLM_BASE_URL` | `http://localhost:11434/v1` | API base URL |
-| `LLM_API_KEY` | `ollama` | API key |
+| `LLM_API_KEY` | (required) | API key (any non-empty for local Ollama) |
 | `LLM_TIMEOUT_SECONDS` | `60` | Request timeout |
 | `LLM_MAX_RETRIES` | `3` | Max output validation retries |
 | `CACHE_SIMILARITY_THRESHOLD` | `0.90` | Cosine similarity threshold |
+| `CACHE_PERSIST_DIR` | `./chroma_data` | ChromaDB persistence directory |
+| `L1_CACHE_SIZE` | `512` | L1 exact-match cache size |
+| `L2_MAX_ENTRIES_PER_CLUSTER` | `100` | Max entries per ChromaDB cluster |
+| `L2_PRUNE_THRESHOLD` | `0.85` | Prune threshold for L2 cache |
 | `EMBEDDING_MODEL` | `text-embedding-3-large` | Embedding model name |
 | `EMBEDDING_BASE_URL` | `https://api.metisai.ir/openai/v1` | Embeddings API URL |
 | `EMBEDDING_API_KEY` | (required) | Embeddings API key |
+| `EMBEDDING_TIMEOUT_SECONDS` | `30` | Embeddings API timeout |
 | `CONTEXT_MAX_CHARS` | `3000` | Max chars after optimization |
+| `CONTEXT_COMPRESSION_RATIO` | `0.8` | Target compression ratio |
+| `CONTEXT_KEEP_LAST_N_TURNS` | `3` | Conversation turns to retain |
+| `SAFETY_ENABLED` | `true` | Enable output safety checks |
+| `SAFETY_STRICT_MODE` | `false` | Raise on safety violations |
+| `SAFETY_FALLBACK_RESPONSE` | (string) | Safe fallback response text |
+| `HOST` | `0.0.0.0` | Server host |
+| `PORT` | `8000` | Server port |
+| `LOG_LEVEL` | `INFO` | Log level |
+| `REAL_LLM` | `false` | Set true to run live LLM tests |
+| `OUTPUT_GUARANTEE_STRICT` | `true` | Always return valid structured output |
+| `NO_HALLUCINATION_GUARD` | `true` | Use safe summary to avoid unsupported claims |
+| `FALLBACK_ON_ERROR` | `true` | Return deterministic fallback on LLM/safety errors |
 
 ## Supported LLM Providers
 
@@ -204,7 +284,18 @@ The `SafetyService` runs after LLM classification. When violations are detected:
 - **Medium severity** (2): Output is sanitized (PII redacted, toxicity filtered)
 - **High severity** (3) or `SAFETY_STRICT_MODE=true`: Output is blocked, safe fallback is returned, and `SafetyViolationError` is raised
 
+When `NO_HALLUCINATION_GUARD=true`, the service replaces `en_summary` with a
+safe, non-claiming sentence to avoid unsupported statements.
+
 ## Testing
+
+Test coverage includes:
+- End-to-end triage scenarios with tool calling and JSON fallback
+- Persian-language and mixed-language inputs
+- Cache hit/miss behavior and context optimization
+- Real LLM smoke tests (opt-in)
+
+Integration tests require a valid `EMBEDDING_API_KEY` because cache tests hit the embeddings API.
 
 ```bash
 # Run all tests
@@ -215,6 +306,9 @@ pytest tests/unit/ -m unit
 
 # Integration tests
 pytest tests/integration/ -m integration
+
+# Real LLM smoke tests (requires LLM_API_KEY + EMBEDDING_API_KEY)
+REAL_LLM=true pytest tests/integration/test_real_scenarios.py -v --tb=short
 
 # With coverage
 pytest --cov=app --cov-report=term-missing
